@@ -8,37 +8,44 @@ public class MarkdownFormatter implements OutputFormatter {
     @Override
     public String format(Map<String, Object> extractedData, String sourceType) {
         StringBuilder sb = new StringBuilder();
-        sb.append("# Kantara Output\n\n");
+        boolean clean = "clean".equalsIgnoreCase(asString(extractedData.get("output_mode")));
+        if (!clean) {
+            sb.append("# Kantara Output\n\n");
+        }
 
         Object documents = extractedData.get("documents");
         if (documents instanceof List<?> documentList) {
             for (Object document : documentList) {
                 if (document instanceof Map<?, ?> documentMap) {
-                    formatDocument(sb, documentMap);
+                    formatDocument(sb, documentMap, clean);
                 }
             }
         } else {
-            formatDocument(sb, extractedData);
+            formatDocument(sb, extractedData, clean);
         }
 
-        formatChunks(sb, extractedData.get("chunks"));
+        if (!clean) {
+            formatChunks(sb, extractedData.get("chunks"));
+        }
         formatErrors(sb, extractedData.get("errors"));
         return sb.toString();
     }
 
-    private void formatDocument(StringBuilder sb, Map<?, ?> document) {
+    private void formatDocument(StringBuilder sb, Map<?, ?> document, boolean clean) {
         String filename = asString(document.get("filename"));
         String sourceType = asString(document.get("source_type"));
-        if (!filename.isBlank()) {
+        if (!clean && !filename.isBlank()) {
             sb.append("## ").append(escapeMarkdown(filename)).append("\n\n");
             if (!sourceType.isBlank()) {
                 sb.append("_").append(sourceType.toUpperCase()).append("_\n\n");
             }
         }
 
-        formatMetadata(sb, document.get("metadata"));
-        formatPdfSections(sb, document.get("sections"));
-        formatTables(sb, document.get("tables"));
+        if (!clean) {
+            formatMetadata(sb, document.get("metadata"));
+        }
+        formatPdfSections(sb, document.get("sections"), clean);
+        formatTables(sb, document.get("tables"), clean);
     }
 
     private void formatMetadata(StringBuilder sb, Object metadataValue) {
@@ -57,12 +64,14 @@ public class MarkdownFormatter implements OutputFormatter {
         sb.append("\n");
     }
 
-    private void formatPdfSections(StringBuilder sb, Object sectionsValue) {
+    private void formatPdfSections(StringBuilder sb, Object sectionsValue, boolean clean) {
         if (!(sectionsValue instanceof List<?> sections) || sections.isEmpty()) {
             return;
         }
 
-        sb.append("### Sections\n\n");
+        if (!clean) {
+            sb.append("### Sections\n\n");
+        }
         for (Object sectionValue : sections) {
             if (!(sectionValue instanceof Map<?, ?> section)) {
                 continue;
@@ -76,9 +85,9 @@ public class MarkdownFormatter implements OutputFormatter {
             if (!title.isBlank()) {
                 sb.append("#### ").append(escapeMarkdown(title)).append("\n\n");
             }
-            if (!slideNumber.isBlank()) {
+            if (!clean && !slideNumber.isBlank()) {
                 sb.append("_Slide ").append(slideNumber).append("_\n\n");
-            } else if (!pageStart.isBlank()) {
+            } else if (!clean && !pageStart.isBlank()) {
                 sb.append("_Page ").append(pageStart).append("_\n\n");
             }
             if (!text.isBlank()) {
@@ -87,19 +96,21 @@ public class MarkdownFormatter implements OutputFormatter {
         }
     }
 
-    private void formatTables(StringBuilder sb, Object tablesValue) {
+    private void formatTables(StringBuilder sb, Object tablesValue, boolean clean) {
         if (!(tablesValue instanceof List<?> tables) || tables.isEmpty()) {
             return;
         }
 
-        sb.append("### Tables\n\n");
+        if (!clean) {
+            sb.append("### Tables\n\n");
+        }
         for (Object tableValue : tables) {
             if (!(tableValue instanceof Map<?, ?> table)) {
                 continue;
             }
 
             String name = asString(table.get("name"));
-            if (!name.isBlank()) {
+            if (!clean && !name.isBlank()) {
                 sb.append("#### ").append(escapeMarkdown(name)).append("\n\n");
             }
 

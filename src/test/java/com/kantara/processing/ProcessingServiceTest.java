@@ -51,9 +51,52 @@ class ProcessingServiceTest {
         );
 
         assertEquals("csv", result.sourceType());
+        assertEquals("clean", result.outputMode());
         assertTrue(result.output().contains("\"source_type\" : \"csv\""));
         assertTrue(result.output().contains("Alpha"));
         assertTrue(result.output().contains("42"));
+        assertFalse(result.output().contains("\"chunks\""));
+        assertFalse(result.output().contains("\"processing_metadata\""));
+    }
+
+    @Test
+    void llmModeAvoidsDuplicatingFullDocumentContent() {
+        byte[] csv = "Name,Value\nAlpha,42\n".getBytes(StandardCharsets.UTF_8);
+
+        ProcessingResult result = processingService.process(
+                new ByteArrayInputStream(csv),
+                "sample.csv",
+                "json",
+                "standard",
+                "llm"
+        );
+
+        assertEquals("llm", result.outputMode());
+        assertTrue(result.output().contains("\"output_mode\" : \"llm\""));
+        assertTrue(result.output().contains("\"chunks\""));
+        assertTrue(result.output().contains("\"smart_extraction\""));
+        assertFalse(result.output().contains("\"tables\""));
+        assertFalse(result.ocrRecommended());
+        assertTrue(result.extractionQualityScore() > 0);
+    }
+
+    @Test
+    void compactModeUsesShortMachineFocusedJson() {
+        byte[] csv = "Name,Value\nAlpha,42\n".getBytes(StandardCharsets.UTF_8);
+
+        ProcessingResult result = processingService.process(
+                new ByteArrayInputStream(csv),
+                "sample.csv",
+                "json",
+                "standard",
+                "compact"
+        );
+
+        assertEquals("compact", result.outputMode());
+        assertTrue(result.output().contains("\"mode\":\"compact\""));
+        assertTrue(result.output().contains("\"c\":["));
+        assertFalse(result.output().contains("\"chunks\""));
+        assertFalse(result.output().contains("\n"));
     }
 
     @Test
@@ -68,7 +111,9 @@ class ProcessingServiceTest {
         );
 
         assertEquals("html", result.format());
-        assertTrue(result.output().contains("<h1>Kantara Output</h1>"));
+        assertFalse(result.output().contains("<h1>Kantara Output</h1>"));
+        assertFalse(result.output().contains("<h3>Metadata</h3>"));
+        assertFalse(result.output().contains("LLM Chunks"));
         assertTrue(result.output().contains("<table>"));
         assertTrue(result.output().contains("&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt;"));
         assertFalse(result.output().contains("<script>"));

@@ -100,6 +100,10 @@ body {
     margin-bottom: 20px;
 }
 
+.k-toolbar > div {
+    flex-wrap: wrap;
+}
+
 .k-format-group {
     display: flex;
     background: rgba(255,255,255,0.05);
@@ -484,6 +488,10 @@ body {
 
 .k-metric-pct {
     color: #4ade80; /* Success green */
+}
+
+.k-metric-warn {
+    color: #f59e0b;
 }
 
 @media (max-width: 600px) {
