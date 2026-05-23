@@ -47,12 +47,35 @@ public class ProcessingService {
     }
 
     public ProcessingResult processBatch(List<SourceDocument> documents, String format, String verbosity) {
+        return processBatch(documents, format, verbosity, "clean");
+    }
+
+    public ProcessingResult process(
+            InputStream fileStream,
+            String fileName,
+            String format,
+            String verbosity,
+            String outputMode
+    ) {
+        return processBatch(List.of(new SourceDocument(fileName, fileStream)), format, verbosity, outputMode);
+    }
+
+    public ProcessingResult processBatch(
+            List<SourceDocument> documents,
+            String format,
+            String verbosity,
+            String outputMode
+    ) {
         if (documents == null || documents.isEmpty()) {
             throw new ExtractionException("No files uploaded.");
         }
 
         long start = System.currentTimeMillis();
         OutputFormatter formatter = formatterFor(format);
+        String mode = normalizeOutputMode(outputMode);
+        if ("compact".equals(mode) && !"json".equals(formatter.formatName())) {
+            mode = "llm";
+        }
         List<Map<String, Object>> processedDocuments = new ArrayList<>();
         List<Map<String, Object>> errors = new ArrayList<>();
         List<Map<String, Object>> chunkBlocks = new ArrayList<>();
@@ -72,7 +95,9 @@ public class ProcessingService {
         }
 
         List<Map<String, Object>> chunks = documentChunker.chunk(chunkBlocks);
-        Map<String, Object> data = rootData(processedDocuments, errors, chunks, verbosity);
+        Map<String, Object> smartExtraction = smartExtractionSummary(processedDocuments, chunks);
+        Map<String, Object> data = rootData(processedDocuments, errors, chunks, verbosity, smartExtraction);
+        data = shapeForOutputMode(data, processedDocuments, errors, chunks, smartExtraction, mode);
         String sourceType = processedDocuments.size() == 1
                 ? asString(processedDocuments.get(0).get("source_type"))
                 : "batch";
@@ -86,13 +111,16 @@ public class ProcessingService {
         return new ProcessingResult(
                 optimized,
                 formatter.formatName(),
+                mode,
                 resultName(processedDocuments, errors),
                 sourceType,
                 originalTokenEstimate,
                 tokenEstimate,
                 duration,
                 chunks.size(),
-                processedDocuments.size()
+                processedDocuments.size(),
+                intValue(smartExtraction.get("quality_score")),
+                Boolean.TRUE.equals(smartExtraction.get("ocr_recommended"))
         );
     }
 
@@ -119,6 +147,7 @@ public class ProcessingService {
         document.put("filename", fileName);
         document.put("source_type", sourceType);
         document.putAll(extracted);
+        document.put("extraction_profile", extractionProfile(document));
         pruneByVerbosity(document, verbosity);
         return document;
     }
@@ -127,7 +156,8 @@ public class ProcessingService {
             List<Map<String, Object>> documents,
             List<Map<String, Object>> errors,
             List<Map<String, Object>> chunks,
-            String verbosity
+            String verbosity,
+            Map<String, Object> smartExtraction
     ) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("schema_version", "1.0");
@@ -144,6 +174,7 @@ public class ProcessingService {
         }
 
         data.put("processing_metadata", processingMetadata);
+        data.put("smart_extraction", smartExtraction);
         data.put("chunks", chunks);
         if (!errors.isEmpty()) {
             data.put("errors", errors);
@@ -152,6 +183,226 @@ public class ProcessingService {
             data.remove("pages");
         }
         return data;
+    }
+
+    private Map<String, Object> shapeForOutputMode(
+            Map<String, Object> fullData,
+            List<Map<String, Object>> documents,
+            List<Map<String, Object>> errors,
+            List<Map<String, Object>> chunks,
+            Map<String, Object> smartExtraction,
+            String outputMode
+    ) {
+        if ("full".equals(outputMode)) {
+            return fullData;
+        }
+
+        if ("clean".equals(outputMode)) {
+            return cleanData(documents, errors);
+        }
+
+        if ("compact".equals(outputMode)) {
+            return compactData(documents, errors, chunks, smartExtraction);
+        }
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("schema_version", "1.0");
+        data.put("output_mode", "llm");
+        data.put("smart_extraction", smartExtraction);
+        data.put("sources", sourceSummaries(documents));
+        data.put("chunks", chunks);
+        if (!errors.isEmpty()) {
+            data.put("errors", errors);
+        }
+        return data;
+    }
+
+    private Map<String, Object> cleanData(
+            List<Map<String, Object>> documents,
+            List<Map<String, Object>> errors
+    ) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("schema_version", "1.0");
+        data.put("output_mode", "clean");
+        if (documents.size() == 1) {
+            data.putAll(cleanDocument(documents.get(0)));
+        } else {
+            List<Map<String, Object>> cleanDocuments = new ArrayList<>();
+            for (Map<String, Object> document : documents) {
+                cleanDocuments.add(cleanDocument(document));
+            }
+            data.put("documents", cleanDocuments);
+        }
+        if (!errors.isEmpty()) {
+            data.put("errors", errors);
+        }
+        return data;
+    }
+
+    private Map<String, Object> cleanDocument(Map<String, Object> document) {
+        Map<String, Object> clean = new LinkedHashMap<>();
+        putIfPresent(clean, "filename", document.get("filename"));
+        putIfPresent(clean, "source_type", document.get("source_type"));
+        putIfPresent(clean, "sections", document.get("sections"));
+        putIfPresent(clean, "tables", document.get("tables"));
+        if (!clean.containsKey("sections") && !clean.containsKey("tables")) {
+            putIfPresent(clean, "pages", document.get("pages"));
+        }
+        return clean;
+    }
+
+    private void putIfPresent(Map<String, Object> target, String key, Object value) {
+        if (value == null) {
+            return;
+        }
+        if (value instanceof List<?> list && list.isEmpty()) {
+            return;
+        }
+        target.put(key, value);
+    }
+
+    private Map<String, Object> compactData(
+            List<Map<String, Object>> documents,
+            List<Map<String, Object>> errors,
+            List<Map<String, Object>> chunks,
+            Map<String, Object> smartExtraction
+    ) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("_compact_json", true);
+        data.put("v", "1.0");
+        data.put("mode", "compact");
+        data.put("q", intValue(smartExtraction.get("quality_score")));
+        data.put("ocr", Boolean.TRUE.equals(smartExtraction.get("ocr_recommended")));
+        data.put("src", sourceSummaries(documents));
+        data.put("c", compactChunks(chunks));
+        if (!errors.isEmpty()) {
+            data.put("err", errors);
+        }
+        return data;
+    }
+
+    private List<Map<String, Object>> compactChunks(List<Map<String, Object>> chunks) {
+        List<Map<String, Object>> compact = new ArrayList<>();
+        for (Map<String, Object> chunk : chunks) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", chunk.get("id"));
+            item.put("i", chunk.get("index"));
+            item.put("t", chunk.get("token_estimate"));
+            item.put("s", chunk.get("sources"));
+            item.put("x", chunk.get("text"));
+            compact.add(item);
+        }
+        return compact;
+    }
+
+    private List<Map<String, Object>> sourceSummaries(List<Map<String, Object>> documents) {
+        List<Map<String, Object>> summaries = new ArrayList<>();
+        for (Map<String, Object> document : documents) {
+            Map<String, Object> summary = new LinkedHashMap<>();
+            summary.put("filename", document.get("filename"));
+            summary.put("source_type", document.get("source_type"));
+            summary.put("extraction_profile", document.get("extraction_profile"));
+            summaries.add(summary);
+        }
+        return summaries;
+    }
+
+    private Map<String, Object> smartExtractionSummary(
+            List<Map<String, Object>> documents,
+            List<Map<String, Object>> chunks
+    ) {
+        int totalScore = 0;
+        int ocrRecommendedCount = 0;
+        int emptyPages = 0;
+        int scannedPages = 0;
+        int textTokens = 0;
+        int tableCount = 0;
+        int sectionCount = 0;
+
+        for (Map<String, Object> document : documents) {
+            Object profileValue = document.get("extraction_profile");
+            if (!(profileValue instanceof Map<?, ?> profile)) {
+                continue;
+            }
+            totalScore += intValue(profile.get("quality_score"));
+            if (Boolean.TRUE.equals(profile.get("ocr_recommended"))) {
+                ocrRecommendedCount++;
+            }
+            emptyPages += intValue(profile.get("empty_page_count"));
+            scannedPages += intValue(profile.get("scanned_page_count"));
+            textTokens += intValue(profile.get("text_token_estimate"));
+            tableCount += intValue(profile.get("table_count"));
+            sectionCount += intValue(profile.get("section_count"));
+        }
+
+        int quality = documents.isEmpty() ? 0 : Math.round((float) totalScore / documents.size());
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("quality_score", quality);
+        summary.put("ocr_recommended", ocrRecommendedCount > 0);
+        summary.put("ocr_recommended_files", ocrRecommendedCount);
+        summary.put("scanned_page_count", scannedPages);
+        summary.put("empty_page_count", emptyPages);
+        summary.put("text_token_estimate", textTokens);
+        summary.put("section_count", sectionCount);
+        summary.put("table_count", tableCount);
+        summary.put("chunk_count", chunks.size());
+        return summary;
+    }
+
+    private Map<String, Object> extractionProfile(Map<String, Object> document) {
+        String sourceType = asString(document.get("source_type"));
+        List<Map<String, Object>> pages = listOfMaps(document.get("pages"));
+        List<Map<String, Object>> sections = listOfMaps(document.get("sections"));
+        List<Map<String, Object>> tables = listOfMaps(document.get("tables"));
+        int textTokens = estimateDocumentTextTokens(document, pages, sections, tables);
+        int emptyPageCount = countEmptyPages(pages);
+        int scannedPageCount = countLikelyScannedPages(pages);
+        boolean ocrRecommended = "pdf".equals(sourceType)
+                && !pages.isEmpty()
+                && (textTokens < Math.max(12, pages.size() * 8) || scannedPageCount > 0);
+        int qualityScore = qualityScore(sourceType, pages, sections, tables, textTokens, emptyPageCount, ocrRecommended);
+
+        Map<String, Object> profile = new LinkedHashMap<>();
+        profile.put("quality_score", qualityScore);
+        profile.put("ocr_recommended", ocrRecommended);
+        profile.put("scanned_page_count", scannedPageCount);
+        profile.put("empty_page_count", emptyPageCount);
+        profile.put("text_token_estimate", textTokens);
+        profile.put("section_count", sections.size());
+        profile.put("table_count", tables.size());
+        return profile;
+    }
+
+    private int qualityScore(
+            String sourceType,
+            List<Map<String, Object>> pages,
+            List<Map<String, Object>> sections,
+            List<Map<String, Object>> tables,
+            int textTokens,
+            int emptyPageCount,
+            boolean ocrRecommended
+    ) {
+        int score = 35;
+        if (textTokens > 0) {
+            score += 25;
+        }
+        if (!sections.isEmpty() || "csv".equals(sourceType)) {
+            score += 15;
+        }
+        if (!tables.isEmpty()) {
+            score += 10;
+        }
+        if (!pages.isEmpty() && emptyPageCount == 0) {
+            score += 10;
+        }
+        if ("docx".equals(sourceType) || "pptx".equals(sourceType) || "csv".equals(sourceType)) {
+            score += 10;
+        }
+        if (ocrRecommended) {
+            score -= 25;
+        }
+        score -= Math.min(20, emptyPageCount * 5);
+        return Math.max(0, Math.min(100, score));
     }
 
     private void pruneByVerbosity(Map<String, Object> document, String verbosity) {
@@ -257,6 +508,17 @@ public class ProcessingService {
         return formatter == null ? formatters.get("json") : formatter;
     }
 
+    private String normalizeOutputMode(String outputMode) {
+        if (outputMode == null || outputMode.isBlank()) {
+            return "clean";
+        }
+        String normalized = outputMode.toLowerCase();
+        return switch (normalized) {
+            case "full", "llm", "compact", "clean" -> normalized;
+            default -> "clean";
+        };
+    }
+
     private Map<String, Object> errorMap(String fileName, RuntimeException e) {
         Map<String, Object> error = new LinkedHashMap<>();
         error.put("filename", fileName);
@@ -276,6 +538,77 @@ public class ProcessingService {
             return 0;
         }
         return Math.max(1, text.length() / 4);
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> listOfMaps(Object value) {
+        if (value instanceof List<?>) {
+            return (List<Map<String, Object>>) value;
+        }
+        return List.of();
+    }
+
+    private int estimateDocumentTextTokens(
+            Map<String, Object> document,
+            List<Map<String, Object>> pages,
+            List<Map<String, Object>> sections,
+            List<Map<String, Object>> tables
+    ) {
+        String rawText = asString(document.get("raw_text"));
+        if (!rawText.isBlank()) {
+            return estimateTokens(rawText);
+        }
+
+        int total = 0;
+        for (Map<String, Object> section : sections) {
+            total += intValue(section.get("token_estimate"));
+        }
+        if (total > 0) {
+            return total;
+        }
+
+        for (Map<String, Object> page : pages) {
+            total += intValue(page.get("token_estimate"));
+        }
+        if (total > 0) {
+            return total;
+        }
+
+        for (Map<String, Object> table : tables) {
+            total += estimateTokens(table.toString());
+        }
+        return total;
+    }
+
+    private int countEmptyPages(List<Map<String, Object>> pages) {
+        int count = 0;
+        for (Map<String, Object> page : pages) {
+            if (asString(page.get("text")).isBlank()) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private int countLikelyScannedPages(List<Map<String, Object>> pages) {
+        int count = 0;
+        for (Map<String, Object> page : pages) {
+            if (intValue(page.get("token_estimate")) < 8) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private int intValue(Object value) {
+        if (value instanceof Number number) {
+            return number.intValue();
+        }
+        try {
+            return value == null ? 0 : Integer.parseInt(value.toString());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     private String asString(Object value) {

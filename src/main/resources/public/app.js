@@ -8,7 +8,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const outputRendered = document.getElementById('output-rendered');
     const viewToggle = document.getElementById('view-toggle');
     const formatRadios = document.querySelectorAll('input[name="format"]');
-    const verbosityRadios = document.querySelectorAll('input[name="verbosity"]');
     const errorToast = document.getElementById('error-toast');
     const errorMessage = document.getElementById('error-message');
     const closeErrorBtn = document.getElementById('close-error');
@@ -21,6 +20,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const metricOriginal = document.getElementById('metric-original');
     const metricProcessed = document.getElementById('metric-processed');
     const metricReduction = document.getElementById('metric-reduction');
+    const metricQuality = document.getElementById('metric-quality');
+    const metricOcr = document.getElementById('metric-ocr');
     
     // Buttons
     const btnClear = document.getElementById('btn-clear');
@@ -90,21 +91,11 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    verbosityRadios.forEach(radio => {
-        radio.addEventListener('change', () => {
-            if (lastUploadedFiles.length > 0) {
-                processFiles(lastUploadedFiles);
-            }
-        });
-    });
-
     function processFiles(files) {
         const format = document.querySelector('input[name="format"]:checked').value;
-        const verbosity = document.querySelector('input[name="verbosity"]:checked').value;
         const formData = new FormData();
         files.forEach(file => formData.append('file', file));
         formData.append('format', format);
-        formData.append('verbosity', verbosity);
 
         // UI updates
         uploadZone.classList.add('hidden');
@@ -159,7 +150,7 @@ document.addEventListener('DOMContentLoaded', () => {
             metricOriginal.textContent = data.originalTokenEstimate.toLocaleString();
             metricProcessed.textContent = data.tokenEstimate.toLocaleString();
             metricReduction.textContent = data.chunkCount
-                ? `${percent}% · ${data.chunkCount} chunks`
+                ? `${percent}% - ${data.chunkCount} chunks`
                 : `${percent}%`;
         } else {
             resTokens.textContent = `~${data.tokenEstimate.toLocaleString()} tokens`;
@@ -173,6 +164,13 @@ document.addEventListener('DOMContentLoaded', () => {
             metricProcessed.textContent = data.tokenEstimate.toLocaleString();
             metricReduction.textContent = data.chunkCount ? `${data.chunkCount} chunks` : '0%';
         }
+
+        metricQuality.textContent = typeof data.extractionQualityScore === 'number'
+            ? `${data.extractionQualityScore}%`
+            : '-';
+        metricQuality.classList.toggle('k-metric-warn', data.extractionQualityScore < 60);
+        metricOcr.textContent = data.ocrRecommended ? 'Recommended' : 'Not needed';
+        metricOcr.classList.toggle('k-metric-warn', Boolean(data.ocrRecommended));
 
         // Update code block
         const languageClass = {
