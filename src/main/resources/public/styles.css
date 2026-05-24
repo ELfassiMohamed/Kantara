@@ -184,7 +184,7 @@ label {
     padding: 40px 24px 64px;
     display: flex;
     flex-direction: column;
-    gap: 28px;
+    gap: 20px;
 }
 
 .sec-label {
@@ -372,6 +372,10 @@ label {
     display: flex;
     flex-direction: column;
     gap: 16px;
+}
+
+.results-section > .sec-label {
+    margin-bottom: 0;
 }
 
 .metrics {
