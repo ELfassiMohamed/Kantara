@@ -3,143 +3,219 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Kantara - Local Document Preprocessor</title>
+    <title>Kantara - LLM Document Preprocessor</title>
     <link rel="icon" type="image/png" href="asset/kantara_icon.png">
-    <link rel="stylesheet" href="styles.css">
-    <!-- highlight.js for syntax highlighting -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&family=Google+Sans+Text:wght@400;500&family=Google+Sans+Mono&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
+    <link rel="stylesheet" href="styles.css">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
-    <!-- marked.js for markdown rendering -->
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
 <body>
-    <div class="app-container">
-        <div class="k-root">
-            <header class="k-header">
-                <div class="k-brand">
-                    <div class="k-logo">
-                        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
-                            <rect x="3" y="2" width="12" height="2" rx="1" fill="white" opacity="0.9"/>
-                            <rect x="3" y="6" width="8" height="2" rx="1" fill="white" opacity="0.7"/>
-                            <rect x="3" y="10" width="10" height="2" rx="1" fill="white" opacity="0.7"/>
-                            <rect x="3" y="14" width="6" height="2" rx="1" fill="white" opacity="0.5"/>
-                        </svg>
-                    </div>
-                    <div>
-                        <div class="k-title">Kantara</div>
-                        <div class="k-subtitle">Local document preprocessor</div>
-                    </div>
-                </div>
-                <button id="btn-exit" class="k-btn k-btn-ghost k-exit-btn" title="Exit Kantara">
-                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                        <path d="M7 1.5v5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
-                        <path d="M4.2 3.2a5 5 0 1 0 5.6 0" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+    <div class="app">
+        <header class="header">
+            <div class="logo">
+                <div class="logo-mark">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <rect x="2" y="3" width="12" height="1.8" rx="0.9" fill="white"/>
+                        <rect x="2" y="7.1" width="8.5" height="1.8" rx="0.9" fill="white"/>
+                        <rect x="2" y="11.2" width="10" height="1.8" rx="0.9" fill="white"/>
                     </svg>
-                    Exit
-                </button>
-            </header>
-
-            <div class="k-body">
-                <div class="k-toolbar">
-                    <div style="display:flex;align-items:center;gap:12px;">
-                        <span style="font-size:12px;color:rgba(232,229,223,0.35);letter-spacing:0.06em;text-transform:uppercase;">Output format</span>
-                        <div class="k-format-group" id="format-toggle">
-                            <input type="radio" id="format-json" name="format" value="json" checked>
-                            <label for="format-json" class="k-format-btn">JSON</label>
-                            
-                            <input type="radio" id="format-markdown" name="format" value="markdown">
-                            <label for="format-markdown" class="k-format-btn">Markdown</label>
-
-                            <input type="radio" id="format-html" name="format" value="html">
-                            <label for="format-html" class="k-format-btn">HTML</label>
-                        </div>
-
-                        <span style="font-size:12px;color:rgba(232,229,223,0.35);letter-spacing:0.06em;text-transform:uppercase;margin-left:12px;">Verbosity</span>
-                        <div class="k-format-group" id="verbosity-toggle">
-                            <input type="radio" id="verb-minimal" name="verbosity" value="minimal">
-                            <label for="verb-minimal" class="k-format-btn">Minimal</label>
-                            
-                            <input type="radio" id="verb-standard" name="verbosity" value="standard" checked>
-                            <label for="verb-standard" class="k-format-btn">Standard</label>
-
-                            <input type="radio" id="verb-verbose" name="verbosity" value="verbose">
-                            <label for="verb-verbose" class="k-format-btn">Verbose</label>
-                        </div>
-                    </div>
                 </div>
+                <span class="logo-name">Kantara<span class="logo-dot"></span></span>
+            </div>
 
-                <div class="k-drop" id="upload-zone">
-                    <input type="file" id="file-input" accept=".pdf,.docx,.pptx,.csv" multiple style="display: none;">
-                    <div class="k-drop-icon">
-                        <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
-                            <path d="M14 4v14M8 12l6-6 6 6" stroke="rgba(232,229,223,0.4)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-                            <path d="M4 20v2a2 2 0 002 2h16a2 2 0 002-2v-2" stroke="rgba(232,229,223,0.25)" stroke-width="1.5" stroke-linecap="round"/>
+            <div class="header-right">
+                <div class="step-trail" aria-label="Progress">
+                    <span class="step-item step-item--done">
+                        <span class="step-dot step-dot--done"></span>
+                        Format
+                    </span>
+                    <span class="step-sep">›</span>
+                    <span class="step-item step-item--active" id="step-upload">
+                        <span class="step-dot step-dot--active"></span>
+                        Upload
+                    </span>
+                    <span class="step-sep">›</span>
+                    <span class="step-item" id="step-review">
+                        <span class="step-dot"></span>
+                        Review
+                    </span>
+                    <span class="step-sep">›</span>
+                    <span class="step-item" id="step-download">
+                        <span class="step-dot"></span>
+                        Download
+                    </span>
+                </div>
+                <button id="btn-exit" class="btn-reset" title="Exit Kantara">Exit</button>
+            </div>
+        </header>
+
+        <main class="main">
+            <section>
+                <div class="sec-label">Output format</div>
+                <div class="format-row" id="format-toggle">
+                    <input type="radio" id="format-json" name="format" value="json" checked>
+                    <label for="format-json" class="fmt-pill">JSON</label>
+
+                    <input type="radio" id="format-markdown" name="format" value="markdown">
+                    <label for="format-markdown" class="fmt-pill">Markdown</label>
+
+                    <input type="radio" id="format-html" name="format" value="html">
+                    <label for="format-html" class="fmt-pill">HTML</label>
+
+                    <span class="fmt-desc" id="format-description">Structured data for pipelines</span>
+                </div>
+            </section>
+
+            <section id="upload-section">
+                <div class="sec-label">Document</div>
+                <div class="dropzone" id="upload-zone">
+                    <input type="file" id="file-input" accept=".pdf,.docx,.pptx,.csv" multiple hidden>
+                    <div class="drop-icon">
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                            <path d="M10 14V6M10 6l-4 4M10 6l4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                            <path d="M3 17h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
                         </svg>
                     </div>
-                    <div class="k-drop-text">Drop documents here</div>
-                    <div class="k-drop-hint">PDF - DOCX - PPTX - CSV - up to 50 MB each</div>
-                </div>
-
-                <div class="processing-state hidden" id="processing-state">
-                    <div class="spinner"></div>
-                    <p style="font-size: 14px; color: var(--text-muted);">Extracting and optimizing tokens...</p>
-                </div>
-
-                <div class="results-section hidden" id="results-section">
-                    <div class="k-file-card">
-                        <div class="k-file-bar">
-                            <span id="res-filename" class="k-file-name">filename.pdf</span>
-                            <div class="k-tooltip-container">
-                                <span id="res-tokens" class="k-badge k-badge-token">~0 LLM tokens</span>
-                                <div class="k-tooltip">Estimated token count when this output is sent to an LLM (GPT-4, Claude, etc.). Based on ~4 chars/token.</div>
-                            </div>
-
-                            <div class="k-view-toggle hidden" id="view-toggle">
-                                <button class="k-view-btn active" data-view="rendered">Rendered</button>
-                                <button class="k-view-btn" data-view="raw">Raw</button>
-                            </div>
-                            <div class="k-file-actions">
-                                <button id="btn-clear" class="k-btn k-btn-ghost" title="Upload new file">
-                                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-                                </button>
-                                <button id="btn-copy" class="k-btn k-btn-ghost">
-                                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><rect x="1" y="3" width="9" height="9" rx="1.5" stroke="currentColor" stroke-width="1.2"/><path d="M4 3V2a1 1 0 011-1h6a1 1 0 011 1v8a1 1 0 01-1 1h-1" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
-                                    Copy
-                                </button>
-                                <button id="btn-download" class="k-btn k-btn-primary">
-                                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1v8M4 6l3 3 3-3" stroke="white" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 11h10" stroke="white" stroke-width="1.3" stroke-linecap="round"/></svg>
-                                    Download
-                                </button>
-                            </div>
-                        </div>
-                        
-                        <div class="k-metrics-box" id="metrics-box">
-                            <div class="k-metric">
-                                <span class="k-metric-label">Original tokens</span>
-                                <span class="k-metric-value" id="metric-original">-</span>
-                            </div>
-                            <div class="k-metric">
-                                <span class="k-metric-label">Processed tokens</span>
-                                <span class="k-metric-value" id="metric-processed">-</span>
-                            </div>
-                            <div class="k-metric">
-                                <span class="k-metric-label">Reduction</span>
-                                <span class="k-metric-value k-metric-pct" id="metric-reduction">-</span>
-                            </div>
-                        </div>
-
-                        <div class="k-code-area">
-                            <div id="output-rendered" class="k-rendered-content hidden"></div>
-                            <pre id="output-raw"><code id="output-code" class="language-json"></code></pre>
-                        </div>
+                    <div class="drop-title">Drop your document here</div>
+                    <div class="drop-hint">or click to browse files</div>
+                    <div class="drop-types">
+                        <span class="type-chip">PDF</span>
+                        <span class="type-chip">DOCX</span>
+                        <span class="type-chip">PPTX</span>
+                        <span class="type-chip">CSV</span>
                     </div>
                 </div>
+            </section>
+
+            <section class="processing hidden" id="processing-state">
+                <div class="spinner"></div>
+                <div class="proc-name">Processing document</div>
+                <div class="proc-steps">
+                    <div class="proc-step proc-step--active">
+                        <span class="p-dot p-dot--active"></span>
+                        Extracting content
+                    </div>
+                    <div class="proc-step">
+                        <span class="p-dot"></span>
+                        Structuring output
+                    </div>
+                    <div class="proc-step">
+                        <span class="p-dot"></span>
+                        Optimizing result
+                    </div>
+                </div>
+            </section>
+
+            <section class="results-section hidden" id="results-section">
+                <div class="sec-label">Metrics</div>
+                <div class="metrics" id="metrics-box">
+                    <div class="metric-item">
+                        <span>Tokens:</span>
+                        <strong><span id="metric-original">-</span> → <span id="metric-processed">-</span></strong>
+                    </div>
+                    <span class="metric-sep">•</span>
+                    <span class="reduction-badge" id="metric-reduction">-</span>
+                    <span class="metric-sep">•</span>
+                    <div class="metric-item">
+                        <span>Chunks:</span>
+                        <strong id="metric-chunks">-</strong>
+                    </div>
+                    <span class="metric-sep">•</span>
+                    <div class="metric-item">
+                        <span>Confidence:</span>
+                        <strong id="metric-quality">-</strong>
+                    </div>
+                    <span class="metric-sep">•</span>
+                    <div class="metric-item">
+                        <span>OCR:</span>
+                        <span class="ocr-badge ocr-badge--skip" id="metric-ocr">Not needed</span>
+                    </div>
+                </div>
+
+                <div class="preview-head">
+                    <div class="sec-label">Output preview</div>
+                    <div class="view-toggle hidden" id="view-toggle">
+                        <button class="view-btn active" data-view="rendered">Rendered</button>
+                        <button class="view-btn" data-view="raw">Raw</button>
+                    </div>
+                </div>
+
+                <div class="preview-card">
+                    <div class="preview-bar">
+                        <svg width="14" height="15" viewBox="0 0 14 15" fill="none" aria-hidden="true">
+                            <path d="M2 2a1 1 0 0 1 1-1h6l3 3v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V2z" stroke="var(--teal)" stroke-width="1.2"/>
+                            <path d="M9 1v4h3" stroke="var(--teal)" stroke-width="1.2" stroke-linecap="round"/>
+                        </svg>
+                        <span id="res-filename" class="preview-filename">filename.pdf</span>
+                        <span id="res-tokens" class="fmt-badge">~0 tokens</span>
+                        <button id="btn-read-mode" class="btn-icon" title="Read Mode" aria-label="Open read mode">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M15 3h6v6"/>
+                                <path d="M9 21H3v-6"/>
+                                <path d="M21 3l-7 7"/>
+                                <path d="M3 21l7-7"/>
+                            </svg>
+                        </button>
+                    </div>
+                    <div class="code-block">
+                        <div id="output-rendered" class="rendered-content hidden"></div>
+                        <pre id="output-raw"><code id="output-code" class="language-json"></code></pre>
+                    </div>
+                </div>
+
+                <div class="actions">
+                    <button id="btn-download" class="btn-primary">
+                        <svg width="15" height="15" viewBox="0 0 15 15" fill="none" aria-hidden="true">
+                            <path d="M7.5 2v8M4.5 7.5l3 3 3-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                            <path d="M2 13h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                        </svg>
+                        Download
+                    </button>
+                    <button id="btn-copy" class="btn-secondary">Copy</button>
+                    <button id="btn-clear" class="btn-secondary">New file</button>
+                </div>
+            </section>
+        </main>
+
+        <footer class="footer">
+            <span class="footer-note">Local-first · no data leaves your machine</span>
+            <div class="footer-status">
+                <span class="live-dot"></span>
+                Offline ready
             </div>
-        </div>
-        
+        </footer>
+
         <div class="error-toast hidden" id="error-toast">
             <span id="error-message">Error processing file</span>
-            <button id="close-error">&times;</button>
+            <button id="close-error" aria-label="Close error">&times;</button>
+        </div>
+
+        <div class="modal-overlay hidden" id="read-modal">
+            <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="read-modal-title">
+                <div class="modal-header">
+                    <div class="modal-title" id="read-modal-title">
+                        <svg width="14" height="15" viewBox="0 0 14 15" fill="none" aria-hidden="true">
+                            <path d="M2 2a1 1 0 0 1 1-1h6l3 3v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V2z" stroke="var(--teal)" stroke-width="1.2"/>
+                            <path d="M9 1v4h3" stroke="var(--teal)" stroke-width="1.2" stroke-linecap="round"/>
+                        </svg>
+                        <span id="read-modal-filename">Output</span>
+                    </div>
+                    <button id="btn-close-read-mode" class="btn-icon" title="Close" aria-label="Close read mode">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                            <path d="M18 6 6 18"/>
+                            <path d="m6 6 12 12"/>
+                        </svg>
+                    </button>
+                </div>
+                <div class="modal-body">
+                    <pre id="read-modal-output"></pre>
+                </div>
+            </div>
         </div>
     </div>
     <script src="app.js"></script>

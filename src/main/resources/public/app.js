@@ -1,14 +1,19 @@
 document.addEventListener('DOMContentLoaded', () => {
     const uploadZone = document.getElementById('upload-zone');
+    const uploadSection = document.getElementById('upload-section');
     const fileInput = document.getElementById('file-input');
     const processingState = document.getElementById('processing-state');
+    const processingName = processingState.querySelector('.proc-name');
     const resultsSection = document.getElementById('results-section');
     const outputCode = document.getElementById('output-code');
     const outputRaw = document.getElementById('output-raw');
     const outputRendered = document.getElementById('output-rendered');
     const viewToggle = document.getElementById('view-toggle');
     const formatRadios = document.querySelectorAll('input[name="format"]');
-    const verbosityRadios = document.querySelectorAll('input[name="verbosity"]');
+    const formatDescription = document.getElementById('format-description');
+    const stepUpload = document.getElementById('step-upload');
+    const stepReview = document.getElementById('step-review');
+    const stepDownload = document.getElementById('step-download');
     const errorToast = document.getElementById('error-toast');
     const errorMessage = document.getElementById('error-message');
     const closeErrorBtn = document.getElementById('close-error');
@@ -21,13 +26,21 @@ document.addEventListener('DOMContentLoaded', () => {
     const metricOriginal = document.getElementById('metric-original');
     const metricProcessed = document.getElementById('metric-processed');
     const metricReduction = document.getElementById('metric-reduction');
+    const metricChunks = document.getElementById('metric-chunks');
+    const metricQuality = document.getElementById('metric-quality');
+    const metricOcr = document.getElementById('metric-ocr');
+    const readModal = document.getElementById('read-modal');
+    const readModalFilename = document.getElementById('read-modal-filename');
+    const readModalOutput = document.getElementById('read-modal-output');
     
     // Buttons
     const btnClear = document.getElementById('btn-clear');
     const btnCopy = document.getElementById('btn-copy');
     const btnDownload = document.getElementById('btn-download');
     const btnExit = document.getElementById('btn-exit');
-    const viewBtns = document.querySelectorAll('.k-view-btn');
+    const btnReadMode = document.getElementById('btn-read-mode');
+    const btnCloseReadMode = document.getElementById('btn-close-read-mode');
+    const viewBtns = document.querySelectorAll('.view-btn');
 
     fetch('/api/health')
         .then((r) => (r.ok ? r.json() : Promise.reject(new Error('health'))))
@@ -40,6 +53,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let currentResult = null;
     let lastUploadedFiles = [];
+    let processingTimer = null;
+    let processingTick = 0;
+
+    const formatDescriptions = {
+        json: 'Structured data for pipelines',
+        markdown: 'Clean text for reading and prompts',
+        html: 'Semantic markup for web tools'
+    };
 
     // --- Drag and Drop Handlers ---
     uploadZone.addEventListener('click', () => fileInput.click());
@@ -54,11 +75,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     ['dragenter', 'dragover'].forEach(eventName => {
-        uploadZone.addEventListener(eventName, () => uploadZone.classList.add('dragover'), false);
+        uploadZone.addEventListener(eventName, () => uploadZone.classList.add('dropzone--drag'), false);
     });
 
     ['dragleave', 'drop'].forEach(eventName => {
-        uploadZone.addEventListener(eventName, () => uploadZone.classList.remove('dragover'), false);
+        uploadZone.addEventListener(eventName, () => uploadZone.classList.remove('dropzone--drag'), false);
     });
 
     uploadZone.addEventListener('drop', handleDrop, false);
@@ -93,14 +114,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Handle format change after upload
     formatRadios.forEach(radio => {
         radio.addEventListener('change', () => {
-            if (lastUploadedFiles.length > 0) {
-                processFiles(lastUploadedFiles);
-            }
-        });
-    });
-
-    verbosityRadios.forEach(radio => {
-        radio.addEventListener('change', () => {
+            formatDescription.textContent = formatDescriptions[radio.value] || '';
             if (lastUploadedFiles.length > 0) {
                 processFiles(lastUploadedFiles);
             }
@@ -109,17 +123,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function processFiles(files) {
         const format = document.querySelector('input[name="format"]:checked').value;
-        const verbosity = document.querySelector('input[name="verbosity"]:checked').value;
         const formData = new FormData();
         files.forEach(file => formData.append('file', file));
         formData.append('format', format);
-        formData.append('verbosity', verbosity);
 
         // UI updates
-        uploadZone.classList.add('hidden');
+        processingName.textContent = files.length > 1 ? `${files.length} files` : files[0].name;
+        uploadSection.classList.add('hidden');
         resultsSection.classList.add('hidden');
         processingState.classList.remove('hidden');
         errorToast.classList.add('hidden');
+        setStep('processing');
+        startProcessingAnimation();
 
         fetch('/api/process', {
             method: 'POST',
@@ -132,12 +147,15 @@ document.addEventListener('DOMContentLoaded', () => {
             return response.json();
         })
         .then(data => {
+            stopProcessingAnimation();
             displayResults(data);
         })
         .catch(err => {
+            stopProcessingAnimation();
             showError(err.message);
             processingState.classList.add('hidden');
-            uploadZone.classList.remove('hidden');
+            uploadSection.classList.remove('hidden');
+            setStep('idle');
         })
         .finally(() => {
             // Reset input so same file can be selected again
@@ -149,6 +167,7 @@ document.addEventListener('DOMContentLoaded', () => {
         currentResult = data;
         processingState.classList.add('hidden');
         resultsSection.classList.remove('hidden');
+        setStep('done');
 
         // Update tags
         resFilename.textContent = data.fileCount && data.fileCount > 1
@@ -158,30 +177,28 @@ document.addEventListener('DOMContentLoaded', () => {
             const saved = data.originalTokenEstimate - data.tokenEstimate;
             const percent = Math.round((saved / data.originalTokenEstimate) * 100);
             resTokens.innerHTML = `<span style="text-decoration: line-through; opacity: 0.5; margin-right: 4px;">${data.originalTokenEstimate.toLocaleString()}</span> ${data.tokenEstimate.toLocaleString()} tokens`;
-            
-            const tooltip = resTokens.nextElementSibling;
-            if (tooltip && tooltip.classList.contains('k-tooltip')) {
-                tooltip.innerHTML = `<strong>Optimization: -${percent}% tokens</strong><br>Before: ${data.originalTokenEstimate.toLocaleString()}<br>After: ${data.tokenEstimate.toLocaleString()}<br><br><span style="opacity:0.8">Estimated LLM tokens based on ~4 chars/token.</span>`;
-            }
 
             // Update metrics box
             metricOriginal.textContent = data.originalTokenEstimate.toLocaleString();
             metricProcessed.textContent = data.tokenEstimate.toLocaleString();
-            metricReduction.textContent = data.chunkCount
-                ? `${percent}% · ${data.chunkCount} chunks`
-                : `${percent}%`;
+            metricReduction.textContent = `-${percent}%`;
         } else {
             resTokens.textContent = `~${data.tokenEstimate.toLocaleString()} tokens`;
-            const tooltip = resTokens.nextElementSibling;
-            if (tooltip && tooltip.classList.contains('k-tooltip')) {
-                tooltip.textContent = 'Estimated token count when this output is sent to an LLM (GPT-4, Claude, etc.). Based on ~4 chars/token.';
-            }
 
             // Update metrics box
             metricOriginal.textContent = data.originalTokenEstimate ? data.originalTokenEstimate.toLocaleString() : '-';
             metricProcessed.textContent = data.tokenEstimate.toLocaleString();
-            metricReduction.textContent = data.chunkCount ? `${data.chunkCount} chunks` : '0%';
+            metricReduction.textContent = '0%';
         }
+
+        metricChunks.textContent = data.chunkCount ? data.chunkCount.toLocaleString() : '-';
+        metricQuality.textContent = typeof data.extractionQualityScore === 'number'
+            ? `${data.extractionQualityScore}%`
+            : '-';
+        metricQuality.classList.toggle('k-metric-warn', data.extractionQualityScore < 60);
+        metricOcr.textContent = data.ocrRecommended ? 'Recommended' : 'Not needed';
+        metricOcr.classList.toggle('ocr-badge--applied', Boolean(data.ocrRecommended));
+        metricOcr.classList.toggle('ocr-badge--skip', !data.ocrRecommended);
 
         // Update code block
         const languageClass = {
@@ -252,7 +269,8 @@ document.addEventListener('DOMContentLoaded', () => {
         
         resultsSection.classList.add('hidden');
         viewToggle.classList.add('hidden');
-        uploadZone.classList.remove('hidden');
+        uploadSection.classList.remove('hidden');
+        setStep('idle');
         
         // Reset view state
         outputRaw.classList.remove('hidden');
@@ -261,15 +279,18 @@ document.addEventListener('DOMContentLoaded', () => {
             if (btn.dataset.view === 'raw') btn.classList.add('active');
             else btn.classList.remove('active');
         });
+        closeReadMode();
     });
 
     btnCopy.addEventListener('click', () => {
         if (!currentResult) return;
         navigator.clipboard.writeText(currentResult.output).then(() => {
             const originalText = btnCopy.innerHTML;
-            btnCopy.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 6px;"><polyline points="20 6 9 17 4 12"></polyline></svg> Copied';
+            btnCopy.classList.add('btn-secondary--done');
+            btnCopy.innerHTML = 'Copied';
             setTimeout(() => {
                 btnCopy.innerHTML = originalText;
+                btnCopy.classList.remove('btn-secondary--done');
             }, 2000);
         });
     });
@@ -301,6 +322,27 @@ document.addEventListener('DOMContentLoaded', () => {
         URL.revokeObjectURL(url);
     });
 
+    btnReadMode.addEventListener('click', () => {
+        if (!currentResult) return;
+        readModalFilename.textContent = outputFileName(currentResult);
+        readModalOutput.textContent = currentResult.output;
+        readModal.classList.remove('hidden');
+    });
+
+    btnCloseReadMode.addEventListener('click', closeReadMode);
+
+    readModal.addEventListener('click', (event) => {
+        if (event.target === readModal) {
+            closeReadMode();
+        }
+    });
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+            closeReadMode();
+        }
+    });
+
     btnExit.addEventListener('click', () => {
         fetch('/api/shutdown', { method: 'POST' })
             .finally(() => {
@@ -312,4 +354,70 @@ document.addEventListener('DOMContentLoaded', () => {
                 `;
             });
     });
+
+    function setStep(phase) {
+        const steps = [stepUpload, stepReview, stepDownload].filter(Boolean);
+        steps.forEach(step => {
+            step.classList.remove('step-item--active');
+            const dot = step.querySelector('.step-dot');
+            if (dot) {
+                dot.classList.remove('step-dot--active');
+            }
+        });
+
+        const active = phase === 'done' ? stepDownload : phase === 'processing' ? stepReview : stepUpload;
+        if (!active) {
+            return;
+        }
+        active.classList.add('step-item--active');
+        const dot = active.querySelector('.step-dot');
+        if (dot) {
+            dot.classList.add('step-dot--active');
+        }
+    }
+
+    function startProcessingAnimation() {
+        stopProcessingAnimation();
+        processingTick = 0;
+        updateProcessingAnimation();
+        processingTimer = setInterval(() => {
+            processingTick = (processingTick + 1) % 3;
+            updateProcessingAnimation();
+        }, 700);
+    }
+
+    function stopProcessingAnimation() {
+        if (processingTimer) {
+            clearInterval(processingTimer);
+            processingTimer = null;
+        }
+    }
+
+    function updateProcessingAnimation() {
+        const steps = processingState.querySelectorAll('.proc-step');
+        steps.forEach((step, index) => {
+            const dot = step.querySelector('.p-dot');
+            step.classList.toggle('proc-step--active', index === processingTick);
+            if (dot) {
+                dot.classList.toggle('p-dot--active', index === processingTick);
+                dot.classList.toggle('p-dot--done', index < processingTick);
+            }
+        });
+    }
+
+    function closeReadMode() {
+        readModal.classList.add('hidden');
+    }
+
+    function outputFileName(result) {
+        const ext = {
+            json: '.json',
+            markdown: '.md',
+            html: '.html'
+        }[result.format] || '.txt';
+        const baseName = result.fileCount && result.fileCount > 1
+            ? "kantara_batch"
+            : result.sourceFileName.replace(/\.[^/.]+$/, "");
+        return baseName + "_processed" + ext;
+    }
 });

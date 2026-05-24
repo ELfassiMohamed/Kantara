@@ -43,12 +43,17 @@ public class ProcessHandler implements Handler {
             verbosity = "standard";
         }
 
+        String outputMode = ctx.formParam("outputMode");
+        if (outputMode == null || outputMode.isBlank()) {
+            outputMode = "clean";
+        }
+
         List<SourceDocument> documents = new ArrayList<>();
         for (UploadedFile file : uploadedFiles) {
             documents.add(new SourceDocument(file.filename(), file.content()));
         }
 
-        ProcessingResult result = processingService.processBatch(documents, format, verbosity);
+        ProcessingResult result = processingService.processBatch(documents, format, verbosity, outputMode);
 
         ctx.json(result);
     }

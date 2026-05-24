@@ -21,9 +21,13 @@ public class JsonFormatter implements OutputFormatter {
     @Override
     public String format(Map<String, Object> extractedData, String sourceType) {
         try {
+            boolean compact = Boolean.TRUE.equals(extractedData.remove("_compact_json"));
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("source_type", sourceType);
             result.put("data", extractedData);
+            if (compact) {
+                return mapper.writeValueAsString(result);
+            }
             return mapper.writerWithDefaultPrettyPrinter().writeValueAsString(result);
         } catch (JsonProcessingException e) {
             throw new KantaraException("Failed to format data as JSON", e);

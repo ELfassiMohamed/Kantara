@@ -8,41 +8,48 @@ public class HtmlFormatter implements OutputFormatter {
     @Override
     public String format(Map<String, Object> extractedData, String sourceType) {
         StringBuilder sb = new StringBuilder();
+        boolean clean = "clean".equalsIgnoreCase(asString(extractedData.get("output_mode")));
         sb.append("<article class=\"kantara-output\">\n");
-        sb.append("<h1>Kantara Output</h1>\n");
+        if (!clean) {
+            sb.append("<h1>Kantara Output</h1>\n");
+        }
 
         Object documents = extractedData.get("documents");
         if (documents instanceof List<?> documentList) {
             for (Object document : documentList) {
                 if (document instanceof Map<?, ?> documentMap) {
-                    formatDocument(sb, documentMap);
+                    formatDocument(sb, documentMap, clean);
                 }
             }
         } else {
-            formatDocument(sb, extractedData);
+            formatDocument(sb, extractedData, clean);
         }
 
-        formatChunks(sb, extractedData.get("chunks"));
+        if (!clean) {
+            formatChunks(sb, extractedData.get("chunks"));
+        }
         formatErrors(sb, extractedData.get("errors"));
         sb.append("</article>\n");
         return sb.toString();
     }
 
-    private void formatDocument(StringBuilder sb, Map<?, ?> document) {
+    private void formatDocument(StringBuilder sb, Map<?, ?> document, boolean clean) {
         String filename = asString(document.get("filename"));
         String sourceType = asString(document.get("source_type"));
 
         sb.append("<section class=\"kantara-document\">\n");
-        if (!filename.isBlank()) {
+        if (!clean && !filename.isBlank()) {
             sb.append("<h2>").append(escapeHtml(filename)).append("</h2>\n");
             if (!sourceType.isBlank()) {
                 sb.append("<p><em>").append(escapeHtml(sourceType.toUpperCase())).append("</em></p>\n");
             }
         }
 
-        formatMetadata(sb, document.get("metadata"));
-        formatSections(sb, document.get("sections"));
-        formatTables(sb, document.get("tables"));
+        if (!clean) {
+            formatMetadata(sb, document.get("metadata"));
+        }
+        formatSections(sb, document.get("sections"), clean);
+        formatTables(sb, document.get("tables"), clean);
         sb.append("</section>\n");
     }
 
@@ -62,13 +69,15 @@ public class HtmlFormatter implements OutputFormatter {
         sb.append("</section>\n");
     }
 
-    private void formatSections(StringBuilder sb, Object sectionsValue) {
+    private void formatSections(StringBuilder sb, Object sectionsValue, boolean clean) {
         if (!(sectionsValue instanceof List<?> sections) || sections.isEmpty()) {
             return;
         }
 
         sb.append("<section class=\"kantara-sections\">\n");
-        sb.append("<h3>Sections</h3>\n");
+        if (!clean) {
+            sb.append("<h3>Sections</h3>\n");
+        }
         for (Object sectionValue : sections) {
             if (!(sectionValue instanceof Map<?, ?> section)) {
                 continue;
@@ -83,9 +92,9 @@ public class HtmlFormatter implements OutputFormatter {
             if (!title.isBlank()) {
                 sb.append("<h4>").append(escapeHtml(title)).append("</h4>\n");
             }
-            if (!slideNumber.isBlank()) {
+            if (!clean && !slideNumber.isBlank()) {
                 sb.append("<p><em>Slide ").append(escapeHtml(slideNumber)).append("</em></p>\n");
-            } else if (!pageStart.isBlank()) {
+            } else if (!clean && !pageStart.isBlank()) {
                 sb.append("<p><em>Page ").append(escapeHtml(pageStart)).append("</em></p>\n");
             }
             if (!text.isBlank()) {
@@ -96,20 +105,22 @@ public class HtmlFormatter implements OutputFormatter {
         sb.append("</section>\n");
     }
 
-    private void formatTables(StringBuilder sb, Object tablesValue) {
+    private void formatTables(StringBuilder sb, Object tablesValue, boolean clean) {
         if (!(tablesValue instanceof List<?> tables) || tables.isEmpty()) {
             return;
         }
 
         sb.append("<section class=\"kantara-tables\">\n");
-        sb.append("<h3>Tables</h3>\n");
+        if (!clean) {
+            sb.append("<h3>Tables</h3>\n");
+        }
         for (Object tableValue : tables) {
             if (!(tableValue instanceof Map<?, ?> table)) {
                 continue;
             }
 
             String name = asString(table.get("name"));
-            if (!name.isBlank()) {
+            if (!clean && !name.isBlank()) {
                 sb.append("<h4>").append(escapeHtml(name)).append("</h4>\n");
             }
 
