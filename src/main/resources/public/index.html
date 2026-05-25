@@ -5,29 +5,35 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Kantara - LLM Document Preprocessor</title>
     <link rel="icon" type="image/png" href="asset/kantara_icon.png">
+    
+    <!-- Design System Fonts (Hanken Grotesk, Geist & Geist Mono) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&family=Google+Sans+Text:wght@400;500&family=Google+Sans+Mono&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600;700;800;900&family=Geist+Mono:wght@100..900&family=Geist:wght@100..900&display=swap" rel="stylesheet">
+    
+    <!-- highlight.js styling -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
     <link rel="stylesheet" href="styles.css">
+    
+    <!-- Dependencies -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
 <body>
     <div class="app">
+        <!-- MainHeader -->
         <header class="header">
-            <div class="logo">
+            <!-- Brand Logo -->
+            <div class="logo" data-purpose="brand-logo">
                 <div class="logo-mark">
-                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                        <rect x="2" y="3" width="12" height="1.8" rx="0.9" fill="white"/>
-                        <rect x="2" y="7.1" width="8.5" height="1.8" rx="0.9" fill="white"/>
-                        <rect x="2" y="11.2" width="10" height="1.8" rx="0.9" fill="white"/>
+                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
                     </svg>
                 </div>
                 <span class="logo-name">Kantara<span class="logo-dot"></span></span>
             </div>
 
+            <!-- Header Actions and Stepper -->
             <div class="header-right">
                 <div class="step-trail" aria-label="Progress">
                     <span class="step-item step-item--done">
@@ -54,31 +60,48 @@
             </div>
         </header>
 
+        <!-- Main Layout Area -->
         <main class="main">
-            <section>
-                <div class="sec-label">Output format</div>
-                <div class="format-row" id="format-toggle">
-                    <input type="radio" id="format-json" name="format" value="json" checked>
-                    <label for="format-json" class="fmt-pill">JSON</label>
+            
+            <!-- Output Format and Action Buttons Toolbar (DMAE layout) -->
+            <div class="toolbar-row">
+                <div class="format-group">
+                    <label class="sec-label">Output Format</label>
+                    <div class="format-row" id="format-toggle">
+                        <input type="radio" id="format-json" name="format" value="json" checked>
+                        <label for="format-json" class="fmt-pill">JSON</label>
 
-                    <input type="radio" id="format-markdown" name="format" value="markdown">
-                    <label for="format-markdown" class="fmt-pill">Markdown</label>
+                        <input type="radio" id="format-markdown" name="format" value="markdown">
+                        <label for="format-markdown" class="fmt-pill">Markdown</label>
 
-                    <input type="radio" id="format-html" name="format" value="html">
-                    <label for="format-html" class="fmt-pill">HTML</label>
-
+                        <input type="radio" id="format-html" name="format" value="html">
+                        <label for="format-html" class="fmt-pill">HTML</label>
+                    </div>
                     <span class="fmt-desc" id="format-description">Structured data for pipelines</span>
                 </div>
-            </section>
 
+                <!-- Action Buttons: Download, Copy, New file -->
+                <div class="actions">
+                    <button id="btn-download" class="btn-primary">
+                        <svg width="15" height="15" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M7.5 2v8M4.5 7.5l3 3 3-3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                            <path d="M2 13h11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                        </svg>
+                        <span>Download</span>
+                    </button>
+                    <button id="btn-copy" class="btn-secondary">Copy</button>
+                    <button id="btn-clear" class="btn-secondary">New file</button>
+                </div>
+            </div>
+
+            <!-- Upload Section (Dropzone) -->
             <section id="upload-section">
-                <div class="sec-label">Document</div>
                 <div class="dropzone" id="upload-zone">
                     <input type="file" id="file-input" accept=".pdf,.docx,.pptx,.csv" multiple hidden>
                     <div class="drop-icon">
-                        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                            <path d="M10 14V6M10 6l-4 4M10 6l4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-                            <path d="M3 17h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M10 14V6M10 6l-4 4M10 6l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                            <path d="M3 17h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
                         </svg>
                     </div>
                     <div class="drop-title">Drop your document here</div>
@@ -92,6 +115,7 @@
                 </div>
             </section>
 
+            <!-- Processing State (Loading Spinner & Steps) -->
             <section class="processing hidden" id="processing-state">
                 <div class="spinner"></div>
                 <div class="proc-name">Processing document</div>
@@ -111,102 +135,103 @@
                 </div>
             </section>
 
+            <!-- Results Section (Metrics, Actions, and Preview Editor) -->
             <section class="results-section hidden" id="results-section">
-                <div class="sec-label">Metrics</div>
+                
+                <!-- Metrics Bar -->
                 <div class="metrics" id="metrics-box">
                     <div class="metric-item">
                         <span>Tokens:</span>
                         <strong><span id="metric-original">-</span> → <span id="metric-processed">-</span></strong>
                     </div>
-                    <span class="metric-sep">•</span>
+                    <div class="metric-sep"></div>
                     <span class="reduction-badge" id="metric-reduction">-</span>
-                    <span class="metric-sep">•</span>
+                    <div class="metric-sep"></div>
                     <div class="metric-item">
                         <span>Chunks:</span>
                         <strong id="metric-chunks">-</strong>
                     </div>
-                    <span class="metric-sep">•</span>
+                    <div class="metric-sep"></div>
                     <div class="metric-item">
                         <span>Confidence:</span>
                         <strong id="metric-quality">-</strong>
                     </div>
-                    <span class="metric-sep">•</span>
+                    <div class="metric-sep"></div>
                     <div class="metric-item">
                         <span>OCR:</span>
                         <span class="ocr-badge ocr-badge--skip" id="metric-ocr">Not needed</span>
                     </div>
                 </div>
 
-                <div class="actions">
-                    <button id="btn-download" class="btn-primary">
-                        <svg width="15" height="15" viewBox="0 0 15 15" fill="none" aria-hidden="true">
-                            <path d="M7.5 2v8M4.5 7.5l3 3 3-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-                            <path d="M2 13h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-                        </svg>
-                        Download
-                    </button>
-                    <button id="btn-copy" class="btn-secondary">Copy</button>
-                    <button id="btn-clear" class="btn-secondary">New file</button>
-                </div>
-
-                <div class="preview-head">
-                    <div class="sec-label">Output preview</div>
-                    <div class="view-toggle hidden" id="view-toggle">
-                        <button class="view-btn active" data-view="rendered">Rendered</button>
-                        <button class="view-btn" data-view="raw">Raw</button>
-                    </div>
-                </div>
-
-                <div class="preview-card">
+                <!-- Preview Window (Tabbed editor mockup) -->
+                <div class="preview-card" data-purpose="preview-window">
+                    <!-- Window Header -->
                     <div class="preview-bar">
-                        <svg width="14" height="15" viewBox="0 0 14 15" fill="none" aria-hidden="true">
-                            <path d="M2 2a1 1 0 0 1 1-1h6l3 3v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V2z" stroke="var(--teal)" stroke-width="1.2"/>
-                            <path d="M9 1v4h3" stroke="var(--teal)" stroke-width="1.2" stroke-linecap="round"/>
-                        </svg>
-                        <span id="res-filename" class="preview-filename">filename.pdf</span>
-                        <span id="res-tokens" class="fmt-badge">~0 tokens</span>
-                        <button id="btn-read-mode" class="btn-icon" title="Read Mode" aria-label="Open read mode">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M15 3h6v6"/>
-                                <path d="M9 21H3v-6"/>
-                                <path d="M21 3l-7 7"/>
-                                <path d="M3 21l7-7"/>
+                        <div class="preview-meta-left">
+                            <svg width="14" height="15" viewBox="0 0 14 15" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M2 2a1 1 0 0 1 1-1h6l3 3v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V2z" stroke="currentColor" stroke-width="1.5"/>
+                                <path d="M9 1v4h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
                             </svg>
-                        </button>
+                            <span id="res-filename" class="preview-filename">filename.pdf</span>
+                        </div>
+                        
+                        <div class="preview-meta-right">
+                            <span id="res-tokens" class="fmt-badge">~0 tokens</span>
+                            <!-- View tabs toggle (Rendered vs Raw source) -->
+                            <div class="view-toggle hidden" id="view-toggle">
+                                <button class="view-btn active" data-view="rendered">Rendered</button>
+                                <button class="view-btn" data-view="raw">Raw</button>
+                            </div>
+                            <!-- Zoom Mode (Full screen preview) -->
+                            <button id="btn-read-mode" class="btn-icon" title="Read Mode" aria-label="Open read mode">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M15 3h6v6"/>
+                                    <path d="M9 21H3v-6"/>
+                                    <path d="M21 3l-7 7"/>
+                                    <path d="M3 21l7-7"/>
+                                </svg>
+                            </button>
+                        </div>
                     </div>
+                    
+                    <!-- Code Editor Display Area -->
                     <div class="code-block">
                         <div id="output-rendered" class="rendered-content hidden"></div>
                         <pre id="output-raw"><code id="output-code" class="language-json"></code></pre>
                     </div>
                 </div>
+
             </section>
         </main>
 
+        <!-- Footer Section -->
         <footer class="footer">
-            <span class="footer-note">Local-first · no data leaves your machine</span>
+            <div>© 2026 Kantara File Processing. All rights reserved.</div>
             <div class="footer-status">
                 <span class="live-dot"></span>
-                Offline ready
+                <span>Local-first · offline ready</span>
             </div>
         </footer>
 
+        <!-- Toast Notification for Errors -->
         <div class="error-toast hidden" id="error-toast">
             <span id="error-message">Error processing file</span>
             <button id="close-error" aria-label="Close error">&times;</button>
         </div>
 
+        <!-- Zoom Fullscreen Read Mode Modal -->
         <div class="modal-overlay hidden" id="read-modal">
             <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="read-modal-title">
                 <div class="modal-header">
                     <div class="modal-title" id="read-modal-title">
-                        <svg width="14" height="15" viewBox="0 0 14 15" fill="none" aria-hidden="true">
-                            <path d="M2 2a1 1 0 0 1 1-1h6l3 3v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V2z" stroke="var(--teal)" stroke-width="1.2"/>
-                            <path d="M9 1v4h3" stroke="var(--teal)" stroke-width="1.2" stroke-linecap="round"/>
+                        <svg width="14" height="15" viewBox="0 0 14 15" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M2 2a1 1 0 0 1 1-1h6l3 3v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V2z" stroke="var(--color-primary)" stroke-width="1.5"/>
+                            <path d="M9 1v4h3" stroke="var(--color-primary)" stroke-width="1.5" stroke-linecap="round"/>
                         </svg>
                         <span id="read-modal-filename">Output</span>
                     </div>
                     <button id="btn-close-read-mode" class="btn-icon" title="Close" aria-label="Close read mode">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
                             <path d="M18 6 6 18"/>
                             <path d="m6 6 12 12"/>
                         </svg>
@@ -218,6 +243,7 @@
             </div>
         </div>
     </div>
+    
     <script src="app.js"></script>
 </body>
 </html>
