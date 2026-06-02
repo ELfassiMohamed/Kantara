@@ -46,3 +46,8 @@ local.properties
 
 # Data
 data/
+
+# Graphify
+graphify-out/
+.graphify_*.json
+.graphify_*.txt
