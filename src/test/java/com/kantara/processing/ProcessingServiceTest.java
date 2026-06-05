@@ -2,6 +2,11 @@ package com.kantara.processing;
 
 import com.kantara.exception.ExtractionException;
 import com.kantara.extractor.PdfExtractor;
+import com.kantara.ocr.OcrOptions;
+import com.kantara.ocr.OcrPageResult;
+import com.kantara.ocr.OcrService;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.poi.xslf.usermodel.XMLSlideShow;
 import org.apache.poi.xslf.usermodel.XSLFSlide;
 import org.apache.poi.xslf.usermodel.XSLFTable;
@@ -13,6 +18,7 @@ import org.apache.poi.xwpf.usermodel.XWPFTable;
 import org.junit.jupiter.api.Test;
 
 import java.awt.geom.Rectangle2D;
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.lang.reflect.Method;
@@ -171,6 +177,45 @@ class ProcessingServiceTest {
         assertTrue(table.containsKey("data"));
     }
 
+    @Test
+    void autoOcrAppliesToBlankPdfWhenAvailable() throws Exception {
+        ProcessingService service = new ProcessingService(new PdfExtractor(new FakeOcrService(true)));
+
+        ProcessingResult result = service.process(
+                new ByteArrayInputStream(blankPdfBytes()),
+                "scan.pdf",
+                "json",
+                "verbose",
+                "full",
+                new OcrOptions("auto", "eng")
+        );
+
+        assertTrue(result.ocrAvailable());
+        assertTrue(result.ocrApplied());
+        assertFalse(result.ocrRecommended());
+        assertTrue(result.output().contains("OCR captured invoice total"));
+        assertTrue(result.output().contains("\"ocr_applied\" : true"));
+    }
+
+    @Test
+    void autoOcrReportsUnavailableForBlankPdfWithoutFailing() throws Exception {
+        ProcessingService service = new ProcessingService(new PdfExtractor(new FakeOcrService(false)));
+
+        ProcessingResult result = service.process(
+                new ByteArrayInputStream(blankPdfBytes()),
+                "scan.pdf",
+                "json",
+                "verbose",
+                "full",
+                new OcrOptions("auto", "eng")
+        );
+
+        assertFalse(result.ocrAvailable());
+        assertFalse(result.ocrApplied());
+        assertTrue(result.ocrRecommended());
+        assertTrue(result.output().contains("\"ocr_available\" : false"));
+    }
+
     private byte[] docxBytes() throws Exception {
         try (XWPFDocument document = new XWPFDocument();
              ByteArrayOutputStream output = new ByteArrayOutputStream()) {
@@ -213,5 +258,32 @@ class ProcessingServiceTest {
         firstCell.setText(first);
         XSLFTableCell secondCell = row.addCell();
         secondCell.setText(second);
+    }
+
+    private byte[] blankPdfBytes() throws Exception {
+        try (PDDocument document = new PDDocument();
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            document.addPage(new PDPage());
+            document.save(output);
+            return output.toByteArray();
+        }
+    }
+
+    private static class FakeOcrService extends OcrService {
+        private final boolean available;
+
+        FakeOcrService(boolean available) {
+            this.available = available;
+        }
+
+        @Override
+        public boolean isAvailable() {
+            return available;
+        }
+
+        @Override
+        public OcrPageResult extractText(BufferedImage image, int pageNumber, String language) {
+            return new OcrPageResult(pageNumber, "OCR captured invoice total 42", 91.5, 5);
+        }
     }
 }

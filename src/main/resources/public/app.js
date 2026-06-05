@@ -10,6 +10,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const outputRendered = document.getElementById('output-rendered');
     const viewToggle = document.getElementById('view-toggle');
     const formatRadios = document.querySelectorAll('input[name="format"]');
+    const ocrModeRadios = document.querySelectorAll('input[name="ocrMode"]');
+    const ocrLanguageInput = document.getElementById('ocr-language');
     const formatDescription = document.getElementById('format-description');
     const stepUpload = document.getElementById('step-upload');
     const stepReview = document.getElementById('step-review');
@@ -112,11 +114,29 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
+    ocrModeRadios.forEach(radio => {
+        radio.addEventListener('change', () => {
+            if (lastUploadedFiles.length > 0) {
+                processFiles(lastUploadedFiles);
+            }
+        });
+    });
+
+    ocrLanguageInput.addEventListener('change', () => {
+        if (lastUploadedFiles.length > 0) {
+            processFiles(lastUploadedFiles);
+        }
+    });
+
     function processFiles(files) {
         const format = document.querySelector('input[name="format"]:checked').value;
+        const ocrMode = document.querySelector('input[name="ocrMode"]:checked').value;
+        const ocrLanguage = ocrLanguageInput.value.trim() || 'eng';
         const formData = new FormData();
         files.forEach(file => formData.append('file', file));
         formData.append('format', format);
+        formData.append('ocrMode', ocrMode);
+        formData.append('ocrLanguage', ocrLanguage);
 
         // UI updates
         processingName.textContent = files.length > 1 ? `${files.length} files` : files[0].name;
@@ -187,9 +207,17 @@ document.addEventListener('DOMContentLoaded', () => {
             ? `${data.extractionQualityScore}%`
             : '-';
         metricQuality.classList.toggle('k-metric-warn', data.extractionQualityScore < 60);
-        metricOcr.textContent = data.ocrRecommended ? 'Recommended' : 'Not needed';
-        metricOcr.classList.toggle('ocr-badge--applied', Boolean(data.ocrRecommended));
-        metricOcr.classList.toggle('ocr-badge--skip', !data.ocrRecommended);
+        if (data.ocrApplied) {
+            metricOcr.textContent = 'Applied';
+        } else if (data.ocrRecommended && data.ocrAvailable === false) {
+            metricOcr.textContent = 'Unavailable';
+        } else if (data.ocrRecommended) {
+            metricOcr.textContent = 'Recommended';
+        } else {
+            metricOcr.textContent = 'Not needed';
+        }
+        metricOcr.classList.toggle('ocr-badge--applied', Boolean(data.ocrApplied));
+        metricOcr.classList.toggle('ocr-badge--skip', !data.ocrApplied);
 
         // Update code block
         const languageClass = {

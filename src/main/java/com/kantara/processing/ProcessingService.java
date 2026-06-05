@@ -8,6 +8,7 @@ import com.kantara.formatter.HtmlFormatter;
 import com.kantara.formatter.JsonFormatter;
 import com.kantara.formatter.MarkdownFormatter;
 import com.kantara.formatter.OutputFormatter;
+import com.kantara.ocr.OcrOptions;
 
 import java.io.InputStream;
 import java.time.Instant;
@@ -27,9 +28,13 @@ public class ProcessingService {
     private final Map<String, OutputFormatter> formatters;
 
     public ProcessingService() {
+        this(new PdfExtractor());
+    }
+
+    ProcessingService(PdfExtractor pdfExtractor) {
         this.dataExtractor = new DataExtractor();
         this.officeDocumentExtractor = new OfficeDocumentExtractor();
-        this.pdfExtractor = new PdfExtractor();
+        this.pdfExtractor = pdfExtractor;
         this.tokenOptimizer = new TokenOptimizer();
         this.documentChunker = new DocumentChunker();
 
@@ -47,7 +52,7 @@ public class ProcessingService {
     }
 
     public ProcessingResult processBatch(List<SourceDocument> documents, String format, String verbosity) {
-        return processBatch(documents, format, verbosity, "clean");
+        return processBatch(documents, format, verbosity, "clean", OcrOptions.defaults());
     }
 
     public ProcessingResult process(
@@ -60,11 +65,32 @@ public class ProcessingService {
         return processBatch(List.of(new SourceDocument(fileName, fileStream)), format, verbosity, outputMode);
     }
 
+    public ProcessingResult process(
+            InputStream fileStream,
+            String fileName,
+            String format,
+            String verbosity,
+            String outputMode,
+            OcrOptions ocrOptions
+    ) {
+        return processBatch(List.of(new SourceDocument(fileName, fileStream)), format, verbosity, outputMode, ocrOptions);
+    }
+
     public ProcessingResult processBatch(
             List<SourceDocument> documents,
             String format,
             String verbosity,
             String outputMode
+    ) {
+        return processBatch(documents, format, verbosity, outputMode, OcrOptions.defaults());
+    }
+
+    public ProcessingResult processBatch(
+            List<SourceDocument> documents,
+            String format,
+            String verbosity,
+            String outputMode,
+            OcrOptions ocrOptions
     ) {
         if (documents == null || documents.isEmpty()) {
             throw new ExtractionException("No files uploaded.");
@@ -82,7 +108,7 @@ public class ProcessingService {
 
         for (SourceDocument document : documents) {
             try {
-                Map<String, Object> processed = processDocument(document, verbosity);
+                Map<String, Object> processed = processDocument(document, verbosity, ocrOptions);
                 processedDocuments.add(processed);
                 chunkBlocks.addAll(blocksForChunking(processed));
             } catch (RuntimeException e) {
@@ -120,11 +146,13 @@ public class ProcessingService {
                 chunks.size(),
                 processedDocuments.size(),
                 intValue(smartExtraction.get("quality_score")),
-                Boolean.TRUE.equals(smartExtraction.get("ocr_recommended"))
+                Boolean.TRUE.equals(smartExtraction.get("ocr_recommended")),
+                Boolean.TRUE.equals(smartExtraction.get("ocr_available")),
+                Boolean.TRUE.equals(smartExtraction.get("ocr_applied"))
         );
     }
 
-    private Map<String, Object> processDocument(SourceDocument sourceDocument, String verbosity) {
+    private Map<String, Object> processDocument(SourceDocument sourceDocument, String verbosity, OcrOptions ocrOptions) {
         String fileName = sourceDocument.fileName();
         String lowerName = fileName.toLowerCase();
         String sourceType;
@@ -132,7 +160,7 @@ public class ProcessingService {
 
         if (lowerName.endsWith(".pdf")) {
             sourceType = "pdf";
-            extracted = pdfExtractor.extract(sourceDocument.stream(), fileName);
+            extracted = pdfExtractor.extract(sourceDocument.stream(), fileName, ocrOptions);
         } else if (lowerName.endsWith(".docx") || lowerName.endsWith(".pptx")) {
             sourceType = lowerName.endsWith(".docx") ? "docx" : "pptx";
             extracted = officeDocumentExtractor.extractDocument(sourceDocument.stream(), fileName);
@@ -318,6 +346,8 @@ public class ProcessingService {
         int textTokens = 0;
         int tableCount = 0;
         int sectionCount = 0;
+        int ocrAppliedCount = 0;
+        int ocrAvailableCount = 0;
 
         for (Map<String, Object> document : documents) {
             Object profileValue = document.get("extraction_profile");
@@ -333,6 +363,12 @@ public class ProcessingService {
             textTokens += intValue(profile.get("text_token_estimate"));
             tableCount += intValue(profile.get("table_count"));
             sectionCount += intValue(profile.get("section_count"));
+            if (Boolean.TRUE.equals(profile.get("ocr_applied"))) {
+                ocrAppliedCount++;
+            }
+            if (Boolean.TRUE.equals(profile.get("ocr_available"))) {
+                ocrAvailableCount++;
+            }
         }
 
         int quality = documents.isEmpty() ? 0 : Math.round((float) totalScore / documents.size());
@@ -346,6 +382,9 @@ public class ProcessingService {
         summary.put("section_count", sectionCount);
         summary.put("table_count", tableCount);
         summary.put("chunk_count", chunks.size());
+        summary.put("ocr_available", ocrAvailableCount > 0);
+        summary.put("ocr_applied", ocrAppliedCount > 0);
+        summary.put("ocr_applied_files", ocrAppliedCount);
         return summary;
     }
 
@@ -354,11 +393,14 @@ public class ProcessingService {
         List<Map<String, Object>> pages = listOfMaps(document.get("pages"));
         List<Map<String, Object>> sections = listOfMaps(document.get("sections"));
         List<Map<String, Object>> tables = listOfMaps(document.get("tables"));
+        Map<String, Object> ocrMetadata = mapValue(document.get("ocr_metadata"));
         int textTokens = estimateDocumentTextTokens(document, pages, sections, tables);
         int emptyPageCount = countEmptyPages(pages);
         int scannedPageCount = countLikelyScannedPages(pages);
+        boolean ocrApplied = Boolean.TRUE.equals(ocrMetadata.get("ocr_applied"));
         boolean ocrRecommended = "pdf".equals(sourceType)
                 && !pages.isEmpty()
+                && !ocrApplied
                 && (textTokens < Math.max(12, pages.size() * 8) || scannedPageCount > 0);
         int qualityScore = qualityScore(sourceType, pages, sections, tables, textTokens, emptyPageCount, ocrRecommended);
 
@@ -370,6 +412,9 @@ public class ProcessingService {
         profile.put("text_token_estimate", textTokens);
         profile.put("section_count", sections.size());
         profile.put("table_count", tables.size());
+        profile.put("ocr_available", Boolean.TRUE.equals(ocrMetadata.get("ocr_available")));
+        profile.put("ocr_applied", ocrApplied);
+        profile.put("ocr_page_count", intValue(ocrMetadata.get("ocr_page_count")));
         return profile;
     }
 
@@ -411,6 +456,7 @@ public class ProcessingService {
         }
 
         document.remove("raw_text");
+        document.remove("ocr_metadata");
         if ("minimal".equalsIgnoreCase(verbosity)) {
             document.remove("pages");
             document.remove("metadata");
@@ -546,6 +592,14 @@ public class ProcessingService {
             return (List<Map<String, Object>>) value;
         }
         return List.of();
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> mapValue(Object value) {
+        if (value instanceof Map<?, ?>) {
+            return (Map<String, Object>) value;
+        }
+        return Map.of();
     }
 
     private int estimateDocumentTextTokens(

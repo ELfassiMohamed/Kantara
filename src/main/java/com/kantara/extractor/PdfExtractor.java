@@ -2,9 +2,14 @@ package com.kantara.extractor;
 
 import com.kantara.exception.ExtractionException;
 import com.kantara.exception.ValidationException;
+import com.kantara.ocr.OcrOptions;
+import com.kantara.ocr.OcrPageResult;
+import com.kantara.ocr.OcrService;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDDocumentInformation;
+import org.apache.pdfbox.rendering.ImageType;
+import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.text.PDFTextStripper;
 
 import java.io.File;
@@ -30,6 +35,17 @@ public class PdfExtractor {
     private static final Pattern TABLE_SEPARATOR_PATTERN = Pattern.compile("\\s{2,}|\\|");
     private static final Pattern KEYWORD_HEADING_PATTERN =
             Pattern.compile(".*\\b(SUMMARY|ABSTRACT|INTRODUCTION|REVENUE|RESULTS|CONCLUSION|APPENDIX)\\b.*");
+    private static final int OCR_DPI = 300;
+
+    private final OcrService ocrService;
+
+    public PdfExtractor() {
+        this(new OcrService());
+    }
+
+    public PdfExtractor(OcrService ocrService) {
+        this.ocrService = ocrService;
+    }
 
     public String extractText(String filePath) {
         if (filePath == null || filePath.isBlank()) {
@@ -53,6 +69,10 @@ public class PdfExtractor {
     }
 
     public Map<String, Object> extract(InputStream stream, String fileName) {
+        return extract(stream, fileName, OcrOptions.disabled());
+    }
+
+    public Map<String, Object> extract(InputStream stream, String fileName, OcrOptions ocrOptions) {
         if (stream == null) {
             throw new ValidationException("InputStream must not be null.");
         }
@@ -60,11 +80,17 @@ public class PdfExtractor {
         try (PDDocument document = Loader.loadPDF(stream.readAllBytes())) {
             PDFTextStripper stripper = new PDFTextStripper();
             stripper.setSortByPosition(true);
+            PDFRenderer renderer = new PDFRenderer(document);
+            OcrOptions options = ocrOptions == null ? OcrOptions.disabled() : ocrOptions;
+            boolean ocrAvailable = options.enabled() && ocrService.isAvailable();
 
             List<Map<String, Object>> pages = new ArrayList<>();
             List<Map<String, Object>> sections = new ArrayList<>();
             List<Map<String, Object>> tables = new ArrayList<>();
             StringBuilder rawText = new StringBuilder();
+            int ocrPageCount = 0;
+            int ocrWordCount = 0;
+            double ocrConfidenceTotal = 0;
 
             for (int pageNumber = 1; pageNumber <= document.getNumberOfPages(); pageNumber++) {
                 stripper.setStartPage(pageNumber);
@@ -72,6 +98,22 @@ public class PdfExtractor {
 
                 String rawPageText = normalizeLineBreaks(stripper.getText(document));
                 String pageText = cleanText(rawPageText);
+                OcrPageResult ocrResult = null;
+                if (ocrAvailable && shouldOcrPage(pageText, options)) {
+                    ocrResult = ocrService.extractText(
+                            renderer.renderImageWithDPI(pageNumber - 1, OCR_DPI, ImageType.RGB),
+                            pageNumber,
+                            options.language()
+                    );
+                    if (ocrResult.hasText()) {
+                        pageText = mergeText(pageText, cleanText(ocrResult.text()));
+                        rawPageText = mergeText(rawPageText, ocrResult.text());
+                        ocrPageCount++;
+                        ocrWordCount += ocrResult.wordCount();
+                        ocrConfidenceTotal += ocrResult.averageConfidence();
+                    }
+                }
+
                 if (!pageText.isBlank()) {
                     if (rawText.length() > 0) {
                         rawText.append("\n\n");
@@ -83,6 +125,11 @@ public class PdfExtractor {
                 page.put("page_number", pageNumber);
                 page.put("token_estimate", estimateTokens(pageText));
                 page.put("text", pageText);
+                if (ocrResult != null && ocrResult.hasText()) {
+                    page.put("ocr_applied", true);
+                    page.put("ocr_word_count", ocrResult.wordCount());
+                    page.put("ocr_confidence", Math.round(ocrResult.averageConfidence()));
+                }
                 pages.add(page);
 
                 sections.addAll(extractSectionsForPage(pageText, pageNumber));
@@ -91,6 +138,7 @@ public class PdfExtractor {
 
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("metadata", pdfMetadata(document, fileName));
+            result.put("ocr_metadata", ocrMetadata(options, ocrAvailable, ocrPageCount, ocrWordCount, ocrConfidenceTotal));
             result.put("pages", pages);
             result.put("sections", sections);
             result.put("tables", tables);
@@ -99,6 +147,40 @@ public class PdfExtractor {
         } catch (IOException e) {
             throw new ExtractionException("Failed to extract PDF content from stream.", e);
         }
+    }
+
+    private boolean shouldOcrPage(String pageText, OcrOptions options) {
+        return options.force() || pageText == null || pageText.isBlank() || estimateTokens(pageText) < 8;
+    }
+
+    private String mergeText(String nativeText, String ocrText) {
+        if (ocrText == null || ocrText.isBlank()) {
+            return nativeText == null ? "" : nativeText;
+        }
+        if (nativeText == null || nativeText.isBlank()) {
+            return ocrText;
+        }
+        return nativeText.trim() + "\n\n[OCR]\n" + ocrText.trim();
+    }
+
+    private Map<String, Object> ocrMetadata(
+            OcrOptions options,
+            boolean ocrAvailable,
+            int ocrPageCount,
+            int ocrWordCount,
+            double ocrConfidenceTotal
+    ) {
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("ocr_mode", options.mode());
+        metadata.put("ocr_language", options.language());
+        metadata.put("ocr_available", ocrAvailable);
+        metadata.put("ocr_applied", ocrPageCount > 0);
+        metadata.put("ocr_page_count", ocrPageCount);
+        metadata.put("ocr_word_count", ocrWordCount);
+        if (ocrPageCount > 0) {
+            metadata.put("ocr_average_confidence", Math.round(ocrConfidenceTotal / ocrPageCount));
+        }
+        return metadata;
     }
 
     public List<String> extractSections(String text) {

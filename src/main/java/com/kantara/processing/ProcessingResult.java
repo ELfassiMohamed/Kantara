@@ -12,5 +12,7 @@ public record ProcessingResult(
     int chunkCount,
     int fileCount,
     int extractionQualityScore,
-    boolean ocrRecommended
+    boolean ocrRecommended,
+    boolean ocrAvailable,
+    boolean ocrApplied
 ) {}

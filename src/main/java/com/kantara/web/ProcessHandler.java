@@ -1,6 +1,7 @@
 package com.kantara.web;
 
 import com.kantara.exception.ValidationException;
+import com.kantara.ocr.OcrOptions;
 import com.kantara.processing.ProcessingResult;
 import com.kantara.processing.ProcessingService;
 import com.kantara.processing.ProcessingService.SourceDocument;
@@ -48,12 +49,16 @@ public class ProcessHandler implements Handler {
             outputMode = "clean";
         }
 
+        String ocrMode = ctx.formParam("ocrMode");
+        String ocrLanguage = ctx.formParam("ocrLanguage");
+        OcrOptions ocrOptions = new OcrOptions(ocrMode, ocrLanguage);
+
         List<SourceDocument> documents = new ArrayList<>();
         for (UploadedFile file : uploadedFiles) {
             documents.add(new SourceDocument(file.filename(), file.content()));
         }
 
-        ProcessingResult result = processingService.processBatch(documents, format, verbosity, outputMode);
+        ProcessingResult result = processingService.processBatch(documents, format, verbosity, outputMode, ocrOptions);
 
         ctx.json(result);
     }

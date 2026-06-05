@@ -21,6 +21,7 @@
         <logback.version>1.5.16</logback.version>
         <log4j2.version>2.23.1</log4j2.version>
         <commons-csv.version>1.10.0</commons-csv.version>
+        <tess4j.version>5.17.0</tess4j.version>
         <junit.version>5.11.4</junit.version>
     </properties>
 
@@ -42,6 +43,11 @@
             <groupId>org.apache.pdfbox</groupId>
             <artifactId>pdfbox</artifactId>
             <version>${pdfbox.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>net.sourceforge.tess4j</groupId>
+            <artifactId>tess4j</artifactId>
+            <version>${tess4j.version}</version>
         </dependency>
 
         <!-- JSON Processing -->
@@ -116,6 +122,16 @@
                                     <mainClass>com.kantara.web.Main</mainClass>
                                 </transformer>
                             </transformers>
+                            <filters>
+                                <filter>
+                                    <artifact>*:*</artifact>
+                                    <excludes>
+                                        <exclude>META-INF/*.SF</exclude>
+                                        <exclude>META-INF/*.DSA</exclude>
+                                        <exclude>META-INF/*.RSA</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
                         </configuration>
                     </execution>
                 </executions>

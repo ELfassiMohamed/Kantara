@@ -71,6 +71,25 @@
                 </div>
             </section>
 
+            <section>
+                <div class="sec-label">OCR</div>
+                <div class="format-row" id="ocr-toggle">
+                    <input type="radio" id="ocr-auto" name="ocrMode" value="auto" checked>
+                    <label for="ocr-auto" class="fmt-pill">Auto</label>
+
+                    <input type="radio" id="ocr-off" name="ocrMode" value="off">
+                    <label for="ocr-off" class="fmt-pill">Off</label>
+
+                    <input type="radio" id="ocr-force" name="ocrMode" value="force">
+                    <label for="ocr-force" class="fmt-pill">Force</label>
+
+                    <label class="ocr-lang">
+                        <span>Language</span>
+                        <input type="text" id="ocr-language" value="eng" maxlength="32" aria-label="OCR language">
+                    </label>
+                </div>
+            </section>
+
             <section id="upload-section">
                 <div class="sec-label">Document</div>
                 <div class="dropzone" id="upload-zone">
